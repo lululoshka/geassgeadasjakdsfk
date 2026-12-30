@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<meta name="theme-color" content="#050507" />
+<title>C.C. — ASCII Figure</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050507;color:#d9d9e2;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;touch-action:none}
+  #app{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 45%,#151019 0%,#08070b 48%,#030304 100%)}
+  #ascii{display:block;width:100%;height:100%;image-rendering:pixelated;touch-action:none}
+  .hud{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 18px) 18px 12px;pointer-events:none;background:linear-gradient(#050507d9,transparent)}
+  .title{font-size:12px;letter-spacing:.24em;color:#9c8b9b;text-transform:uppercase}.name{font-size:24px;letter-spacing:.06em;margin-top:8px;color:#f0e8ef;text-shadow:0 0 16px #b33a8b66}
+  .sub{font-size:10px;letter-spacing:.15em;color:#6d6671;margin-top:5px}
+  .bottom{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 18px);left:18px;right:18px;display:flex;justify-content:space-between;align-items:end;pointer-events:none}
+  .hint{font-size:10px;line-height:1.6;letter-spacing:.12em;color:#736c79}.pill{border:1px solid #6b405d66;border-radius:20px;padding:8px 11px;color:#bc719f;font-size:10px;letter-spacing:.12em;background:#100b12aa}
+  .scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0px,transparent 3px,#ffffff03 4px);mix-blend-mode:screen}
+  #fallback{display:none;position:absolute;inset:0;color:#e6a0cf;padding:30px;white-space:pre;overflow:hidden}
+</style>
+</head>
+<body>
+<div id="app"><canvas id="ascii"></canvas><div class="scan"></div>
+  <div class="hud"><div class="title">GEASS ACTIVATION / 001</div><div class="name">Приказываю...</div><div class="sub">CODE GEASS · LIVE ASCII SIGIL</div></div>
+  <div class="bottom"><div class="hint">DRAG · ROTATE<br>PINCH / WHEEL · ZOOM</div><div class="pill">LIVE 3D // 01</div></div>
+  <div id="fallback"></div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const canvas=document.querySelector('#ascii'),ctx=canvas.getContext('2d',{alpha:false});
+const fallback=document.querySelector('#fallback');
+let renderer,scene,camera,figure,asciiW=108,asciiH=0,sourceCanvas,sourceCtx,raf=0;
+const chars=' .,:;!|iIl1tTffrxXzZ0123456789+*#%@';
+const palette={hair:0x9bd83b,hairDark:0x456b1d,skin:0xf0d4c6,white:0xe9e9ee,shade:0x9a9aa6,red:0x9e214d,black:0x17141c,gold:0xb8a16b};
+function mat(color,roughness=.78){return new THREE.MeshStandardMaterial({color,roughness,flatShading:false});}
+const M={};for(const k in palette)M[k]=mat(palette[k]);
+function mesh(geo,material,x,y,z,rx=0,ry=0,rz=0){const o=new THREE.Mesh(geo,material);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);figure.add(o);return o;}
+function sphere(x,y,z,sx,sy,sz,material,seg=8){return mesh(new THREE.SphereGeometry(1,seg,Math.max(4,seg-2)),material,x,y,z,0,0,0).scale.set(sx,sy,sz);}
+function cone(x,y,z,r,h,material,seg=6,rx=0,rz=0){return mesh(new THREE.ConeGeometry(r,h,seg,1),material,x,y,z,rx,0,rz);}
+function limb(a,b,r1,r2,material,seg=5){const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),seg,1),material);o.position.copy(A.add(B).multiplyScalar(.5));o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());figure.add(o);return o;}
+function buildCC(){
+ figure=new THREE.Group();scene.add(figure);
+ // 3D angular Geass insignia, modeled as an extruded polygon
+ const shape=new THREE.Shape();
+ shape.moveTo(0,1.48);
+ shape.lineTo(-.12,.72);shape.lineTo(-.78,1.13);shape.lineTo(-.43,.55);
+ shape.lineTo(-.62,.12);shape.lineTo(-.18,.43);
+ shape.lineTo(0,-.08);
+ shape.lineTo(.18,.43);shape.lineTo(.62,.12);
+ shape.lineTo(.43,.55);shape.lineTo(.78,1.13);
+ shape.lineTo(.12,.72);shape.closePath();
+ const geo=new THREE.ExtrudeGeometry(shape,{depth:.12,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.035,bevelThickness:.025});
+ const emblemMat=new THREE.MeshStandardMaterial({color:0xf7f1f0,emissive:0x9d1527,emissiveIntensity:1.6,metalness:.18,roughness:.3});
+ const sigil=new THREE.Mesh(geo,emblemMat);sigil.position.set(0,1.25,0);figure.add(sigil);
+ const inner=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.035,bevelEnabled:false}),new THREE.MeshBasicMaterial({color:0xffe6e5}));
+ inner.scale.set(.91,.91,1);inner.position.set(0,1.25,.14);figure.add(inner);
+ const glow=new THREE.PointLight(0xff263d,3.8,5);glow.position.set(0,2.1,.5);figure.add(glow);
+ const particleMat=new THREE.MeshBasicMaterial({color:0xff5264});
+ for(let i=0;i<34;i++){let a=i*2.399,r=.9+(i%7)*.09;let p=new THREE.Mesh(new THREE.SphereGeometry(.012+(i%3)*.005,5,4),particleMat);p.position.set(Math.cos(a)*r,1.25+Math.sin(a)*r,.06);figure.add(p);}
+}
+try{
+ renderer=new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:'low-power'});
+ renderer.setPixelRatio(1);renderer.setSize(480,640,false);renderer.setClearColor(0x030304,1);renderer.outputColorSpace=THREE.SRGBColorSpace;
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x030304);
+ camera=new THREE.PerspectiveCamera(32,480/640,.1,30);camera.position.set(0,1.25,5.3);camera.lookAt(0,1.1,0);
+ scene.add(new THREE.AmbientLight(0x9a8d9c,1.4));
+ const key=new THREE.DirectionalLight(0xffffff,2.1);key.position.set(3,5,4);scene.add(key);
+ const green=new THREE.PointLight(0x9bd83b,1.2,5);green.position.set(-2,2,1);scene.add(green);
+ const pink=new THREE.PointLight(0x9b1c58,.8,4);pink.position.set(2,1.4,-2);scene.add(pink);
+ buildCC();
+ sourceCanvas=document.createElement('canvas');sourceCanvas.width=480;sourceCanvas.height=640;sourceCtx=sourceCanvas.getContext('2d',{willReadFrequently:true});
+}catch(e){fallback.style.display='block';fallback.textContent='ASCII FIGURE\n\nThree.js needs an internet connection in this webview.\nOpen the file online or host it with the module CDN available.';}
+let yaw=.35,pitch=-.04,zoom=5.3,drag=false,lastX=0,lastY=0,lastPinch=0,downX=0,downY=0,downAt=0;
+const sparks=[];
+function burst(px,py){
+ for(let i=0;i<42;i++){
+  const a=Math.random()*Math.PI*2,v=1.1+Math.random()*3.8;
+  sparks.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v-.7,life:38+Math.random()*22,max:60,ch:'01<>*+.:/{}'[Math.floor(Math.random()*12)],size:7+Math.random()*5});
+ }
+}
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight;asciiH=Math.round(asciiW*innerHeight/innerWidth);}
+addEventListener('resize',resize);resize();
+canvas.addEventListener('pointerdown',e=>{drag=true;lastX=e.clientX;lastY=e.clientY;downX=e.clientX;downY=e.clientY;downAt=performance.now();canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-lastX)*.009;pitch+=(e.clientY-lastY)*.006;pitch=Math.max(-.8,Math.min(.8,pitch));lastX=e.clientX;lastY=e.clientY;});
+canvas.addEventListener('pointerup',e=>{drag=false;const moved=Math.hypot(e.clientX-downX,e.clientY-downY);if(moved<9&&performance.now()-downAt<450){const cx=innerWidth*.5,cy=innerHeight*.43;if(Math.hypot(e.clientX-cx,e.clientY-cy)<Math.min(innerWidth,innerHeight)*.32)burst(e.clientX,e.clientY);}});
+canvas.addEventListener('pointercancel',()=>drag=false);
+canvas.addEventListener('wheel',e=>{zoom+=e.deltaY*.004;zoom=Math.max(3.1,Math.min(8,zoom));e.preventDefault()},{passive:false});
+let touches=[];canvas.addEventListener('touchstart',e=>{touches=[...e.touches];if(touches.length===2)lastPinch=Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY)},{passive:true});
+canvas.addEventListener('touchmove',e=>{if(e.touches.length===2){let d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);zoom-= (d-lastPinch)*.012;zoom=Math.max(3.1,Math.min(8,zoom));lastPinch=d;}},{passive:true});
+function frame(){raf=requestAnimationFrame(frame);if(!renderer)return;
+ camera.position.set(Math.sin(yaw)*zoom,1.2+pitch*1.6,Math.cos(yaw)*zoom);camera.lookAt(0,1.05,0);
+ figure.rotation.y=0;renderer.render(scene,camera);
+ sourceCtx.drawImage(renderer.domElement,0,0,480,640);
+ const data=sourceCtx.getImageData(0,0,480,640).data;
+ const cellW=480/asciiW,cellH=640/asciiH;ctx.fillStyle='#030304';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.font=`${Math.max(5,canvas.width/asciiW*.9)}px monospace`;ctx.textBaseline='top';
+ const sx=canvas.width/asciiW,sy=canvas.height/asciiH;
+ for(let y=0;y<asciiH;y++)for(let x=0;x<asciiW;x++){
+   const px=Math.min(479,Math.floor((x+.5)*cellW)),py=Math.min(639,Math.floor((y+.5)*cellH)),i=(py*480+px)*4;
+   const r=data[i],g=data[i+1],b=data[i+2],lum=.2126*r+.7152*g+.0722*b;
+   if(lum<12)continue;
+   const ch=chars[Math.min(chars.length-1,Math.floor(lum/256*chars.length))];
+   ctx.fillStyle=`rgb(${Math.min(255,r+10)},${Math.min(255,g+8)},${Math.min(255,b+14)})`;
+   ctx.fillText(ch,x*sx,y*sy);
+ }
+ // Click-triggered code sparks. The 3D sigil is never modified.
+ ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+ for(let i=sparks.length-1;i>=0;i--){
+  const p=sparks[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.035;p.vx*=.985;p.life--;
+  ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=i%3?'#a5d94b':'#ffb8d2';
+  ctx.shadowColor=i%3?'#b8ff62':'#ff416d';ctx.shadowBlur=8;ctx.font=`${p.size}px monospace`;ctx.fillText(p.ch,p.x,p.y);
+  if(p.life<=0)sparks.splice(i,1);
+ }
+ ctx.restore();
+ // floating digital motes, deterministic lightweight overlay
+ const t=performance.now()*.00012;ctx.save();ctx.globalAlpha=.5;ctx.fillStyle='#a5d94b';
+ for(let i=0;i<28;i++){let x=((Math.sin(i*12.7+t*(.4+i%3))*.5+.5)*canvas.width),y=((i*73+t*canvas.height*.08)%canvas.height);ctx.fillRect(x,y,1.5,1.5)}ctx.restore();
+}
+frame();
+</script>
+</body>
+</html>
